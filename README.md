@@ -40,6 +40,8 @@ save). CPU work is a loop of 200,000 additions per event.
 | 3 | 0.72 | 55.6 | 2.09 | 19.1 |
 | 4 | 0.51 | 78.4 | 2.33 | 17.2 |
 
+
+
 **Findings**
 
 - Waiting work scales with threads. While one worker waits, the others run.
@@ -51,15 +53,28 @@ save). CPU work is a loop of 200,000 additions per event.
 - Decision: use threads (or async) for workers that mostly wait on a
   database or network. Use separate processes for CPU-heavy work.
 
+  ## 3. CPU work: threads vs processes (40 events)
+
+| Workers | Threads (s) | Processes (s) | Processes events/sec |
+|---------|-------------|---------------|----------------------|
+| 1 | 0.93 | 1.01 | 39.6 |
+| 2 | 2.20 | 0.48 | 83.3 |
+| 3 | 2.09 | 0.40 | 100.0 |
+| 4 | 2.33 | 0.30 | 133.3 |
+
+With 4 processes, CPU work finished about 3.4 times faster than with 1,
+while 4 threads were about 2.5 times slower. Processes start with a small
+cost, so they only pay off when the work is big enough.
+
 ## Run it
 
 ```bash
 python Program.py    # backpressure demo
 python Workers.py    # threads benchmark
+python Process.py    # threads vs processes
 ```
 
 ## Next
 
-- Benchmark processes against threads on the CPU work
 - Store events in PostgreSQL and measure batch size against throughput
 - Add retries, a dead-letter queue and queue health logging
