@@ -53,7 +53,7 @@ save). CPU work is a loop of 200,000 additions per event.
 - Decision: use threads (or async) for workers that mostly wait on a
   database or network. Use separate processes for CPU-heavy work.
 
-  ## 3. CPU work: threads vs processes (40 events)
+## 3. CPU work: threads vs processes (40 events)
 
 | Workers | Threads (s) | Processes (s) | Processes events/sec |
 |---------|-------------|---------------|----------------------|
@@ -66,20 +66,9 @@ With 4 processes, CPU work finished about 3.4 times faster than with 1,
 while 4 threads were about 2.5 times slower. Processes start with a small
 cost, so they only pay off when the work is big enough.
 
-## Run it
+g
 
-```bash
-python Program.py    # backpressure demo
-python Workers.py    # threads benchmark
-python Process.py    # threads vs processes
-```
-
-## Next
-
-- Store events in PostgreSQL and measure batch size against throughput
-- Add retries, a dead-letter queue and queue health logging
-
-## 3. PostgreSQL: batch size vs write speed
+## 4. PostgreSQL: batch size vs write speed
 
 5000 events saved to PostgreSQL 16 (container on a Steam Deck), one connection,
 one commit per batch. Row count checked after every run.
@@ -98,3 +87,17 @@ one commit per batch. Row count checked after every run.
   in memory and mean more retries if a write fails.
 - Limits: one connection and one local database, so this does not show
   concurrent writers or connection pool pressure.
+  
+## Run it
+
+```bash
+python Program.py    # backpressure demo
+python Workers.py    # threads benchmark
+python Process.py    # threads vs processes
+python Batch_pg.py
+```
+
+## Next
+
+- Store events in PostgreSQL and measure batch size against throughput
+- Add retries, a dead-letter queue and queue health loggin
