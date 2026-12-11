@@ -11,7 +11,7 @@ waiting work and CPU work. Measured on an Android phone (Termux, Python).
 - [ ] Processes for CPU work
 - [x] PostgreSQL batch inserts benchmark (`Batch_pg.py`)
 - [ ] Retries and a dead-letter queue
-- [ ] RabbitMQ in place of the in-memory queue
+- [x] RabbitMQ producer and workers (`producer.py`, `worker.py`, `timed_worker.py`)
 - [ ] Queue size and memory monitoring
 
 ## 1. Backpressure
@@ -88,16 +88,98 @@ one commit per batch. Row count checked after every run.
 - Limits: one connection and one local database, so this does not show
   concurrent writers or connection pool pressure.
   
-## Run it
+
+
+
+## 5. RabbitMQ: consumer scaling
+
+40 events, each takes 0.5 s of simulated work. One producer, N workers, one
+durable queue (RabbitMQ 3 in a container). Workers acknowledge each event after
+finishing it and take one unfinished event at a time.
+
+| Workers | Events per worker | Time (s) | Events/sec |
+|---------|-------------------|----------|------------|
+| 1 | 40 | 20.06 | 2.0 |
+| 2 | 20 / 20 | 10.03 | 4.0 |
+| 3 | 14 / 13 / 13 | 7.02 | 5.7 |
+
+- Time falls in proportion to the busiest worker's share of events, because the
+  work is waiting. With 3 workers the busiest takes 14 events, so 7.0 s.
+- RabbitMQ shared the events between workers with no code of my own.
+- Events are acknowledged after processing, so an event held by a worker that
+  crashes goes back to the queue.
+- Limits: one machine, one queue, simulated work, local test credentials.
+
+### Run it
+
+### 1. Parts that need only Python
 
 ```bash
 python Program.py    # backpressure demo
 python Workers.py    # threads benchmark
 python Process.py    # threads vs processes
+```
+
+### 2. Parts that need PostgreSQL or RabbitMQ
+
+Requirements: Python 3, Podman (or Docker), and the packages `psycopg2-binary`
+and `pika`.
+
+```bash
+python3 -m venv ~/pgenv
+source ~/pgenv/bin/activate
+pip install psycopg2-binary pika
+```
+
+Start PostgreSQL:
+
+```bash
+podman run -d --name pg \
+  -e POSTGRES_PASSWORD=devpass \
+  -p 5432:5432 \
+  -v pgdata:/var/lib/postgresql/data \
+  docker.io/library/postgres:16
+```
+
+Start RabbitMQ (dashboard at http://localhost:15672):
+
+```bash
+podman run -d --name rabbit \
+  -e RABBITMQ_DEFAULT_USER=dev \
+  -e RABBITMQ_DEFAULT_PASS=devpass \
+  -p 5672:5672 -p 15672:15672 \
+  docker.io/library/rabbitmq:3-management
+```
+
+The passwords are throwaway values for a local test setup. Do not use them
+anywhere else.
+
+PostgreSQL batch insert benchmark:
+
+```bash
 python Batch_pg.py
 ```
 
-## Next
+RabbitMQ consumer scaling test (reset the queue before each run):
 
-- Store events in PostgreSQL and measure batch size against throughput
-- Add retries, a dead-letter queue and queue health loggin
+```bash
+podman exec rabbit rabbitmqctl purge_queue events
+python producer.py                       # sends 40 events
+python timed_worker.py                   # 1 worker
+```
+
+For 2 workers, use this as the last line instead:
+
+```bash
+python timed_worker.py & python timed_worker.py & wait
+```
+
+Each worker prints how many events it processed and for how long.
+
+### Stop and restart the containers
+
+```bash
+podman stop pg rabbit
+podman start pg rabbit
+```
+
