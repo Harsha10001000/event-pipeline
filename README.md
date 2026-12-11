@@ -9,7 +9,7 @@ waiting work and CPU work. Measured on an Android phone (Termux, Python).
 - [x] Bounded queue with backpressure (`Program.py`)
 - [x] Parallel workers with threads, benchmarked on waiting and CPU work (`Workers.py`)
 - [ ] Processes for CPU work
-- [ ] PostgreSQL storage with batch inserts
+- [x] PostgreSQL batch inserts benchmark (`Batch_pg.py`)
 - [ ] Retries and a dead-letter queue
 - [ ] RabbitMQ in place of the in-memory queue
 - [ ] Queue size and memory monitoring
@@ -78,3 +78,23 @@ python Process.py    # threads vs processes
 
 - Store events in PostgreSQL and measure batch size against throughput
 - Add retries, a dead-letter queue and queue health logging
+
+## 3. PostgreSQL: batch size vs write speed
+
+5000 events saved to PostgreSQL 16 (container on a Steam Deck), one connection,
+one commit per batch. Row count checked after every run.
+
+| Batch size | Seconds | Events/sec |
+|------------|---------|------------|
+| 1 | 19.81 | 252 |
+| 10 | 0.86 | 5,843 |
+| 100 | 0.12 | 42,247 |
+| 500 | 0.08 | 61,787 |
+
+- One-row inserts spend most of their time waiting for the database to
+  confirm each commit. Batching waits once per batch.
+- Batch 500 was only about 1.5x faster than batch 100, so the gain flattens.
+- Decision: batch size of about 100 to 500. Larger batches hold more events
+  in memory and mean more retries if a write fails.
+- Limits: one connection and one local database, so this does not show
+  concurrent writers or connection pool pressure.
